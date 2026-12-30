@@ -1,0 +1,3 @@
+12-30 13:23:47.667 17292 14356 W ziparchive: Unable to open 'C:\Users\Administrator\Doubao\chats\2026-12-29\new-chat\��ά����_root����\�ڶ�̨_8S48Z\����_8S48Z\com.dangbei.tvlauncher-1.apk': Illegal byte sequence
+12-30 13:23:47.668 17292 14356 W zipro   : Error opening archive C:\Users\Administrator\Doubao\chats\2026-12-29\new-chat\��ά����_root����\�ڶ�̨_8S48Z\����_8S48Z\com.dangbei.tvlauncher-1.apk: I/O error
+ERROR: dump failed because no AndroidManifest.xml found

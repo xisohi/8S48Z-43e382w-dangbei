@@ -1,0 +1,451 @@
+on early-init
+    mount debugfs debugfs /sys/kernel/debug
+
+on init
+    export LD_LIBRARY_PATH /system/lib:/vendor/lib:/system/lib/egl
+
+    # See storage config details at http://source.android.com/tech/storage/
+    #mkdir /mnt/shell/emulated 0700 shell shell
+    #mkdir /storage/emulated 0555 root root
+
+    export EXTERNAL_STORAGE /mnt/sdcard
+    #export EXTERNAL_STORAGE /storage/emulated/legacy
+    #export EMULATED_STORAGE_SOURCE /mnt/shell/emulated
+    #export EMULATED_STORAGE_TARGET /storage/emulated
+
+    # Support legacy paths
+    #symlink /storage/emulated/legacy /sdcard
+    #symlink /storage/emulated/legacy /mnt/sdcard
+    #symlink /storage/emulated/legacy /storage/sdcard0
+    #symlink /mnt/shell/emulated/0 /storage/emulated/legacy
+    symlink /mnt/sdcard /sdcard
+
+    # usb/iso/samba mount point
+    mkdir /mnt/usb 0775 root system
+    mkdir /mnt/iso 0775 root system
+    mkdir /mnt/samba 0775 root system
+    mount tmpfs tmpfs /mnt/usb mode=0755,gid=1000
+    mount tmpfs tmpfs /mnt/iso mode=0755,gid=1000
+    mount tmpfs tmpfs /mnt/samba mode=0755,gid=1000
+
+    # cache/log/temp... mount point
+    mkdir /var 0775 system system
+    mount tmpfs tmpfs /var mode=0775,gid=1000
+
+    # create /tmp point to /var/tmp
+    mkdir /var/tmp 0775 system system
+    symlink /var/tmp /tmp
+
+    # create /var/tmp/media for camera/ve/dwin
+    mkdir /var/tmp/media 0775 media media
+    mkdir /var/tmp/hwc 0775 system system
+    mkdir /var/tmp/providers.media 0775 system sdcard_rw
+
+    # creat /var/skyshm for skyworth
+    mkdir /var/skyshm 0755 system system
+    symlink /var/skyshm /skyshm
+
+    # create tv related folders
+    symlink /tvservice/std_lib/lib /lib
+    symlink /tvservice/mslib /mslib
+    symlink /tvservice/applications /applications
+    symlink /tvconfig/config /config
+    symlink /tvconfig/config/certificate /certificate
+    symlink /tvdatabase/Database /Database
+    symlink /tvdatabase/DatabaseBackup /DatabaseBackup
+    symlink /tvcustomer/Customer /Customer
+
+on fs
+    write /proc/sys/vm/page-cluster 0
+    mkdir /tvservice
+    mkdir /tvconfig
+    mkdir /tvdatabase
+    mkdir /tvcustomer
+    mkdir /skyota
+    mkdir /skyworth
+    mount_all /fstab.sky338_8s48Z
+    swapon_all /fstab.sky338_8s48Z
+    write /proc/sys/vm/swappiness 60
+
+    mkdir /data/ccos 0700 system system
+
+on post-fs
+    # insert mali driver
+    insmod /system/lib/modules/mali.ko
+    # insert ntfs driver
+    insmod /system/lib/modules/ntfs-3g.ko
+    # insert fusion
+    insmod /system/lib/modules/fusion.ko
+
+    # enable some utopia driver interrupt, ex: dip
+    chmod 777 /proc/irq/238
+    chmod 777 /proc/irq/238/affinity_hint
+    chmod 777 /proc/irq/238/irq
+    chmod 777 /proc/irq/238/node
+    chmod 777 /proc/irq/238/smp_affinity
+    chmod 777 /proc/irq/238/spurious
+    # enable some utopia driver interrupt, ex: mfe
+    chmod 777 /proc/irq/239
+    chmod 777 /proc/irq/239/affinity_hint
+    chmod 777 /proc/irq/239/irq
+    chmod 777 /proc/irq/239/node
+    chmod 777 /proc/irq/239/smp_affinity
+    chmod 777 /proc/irq/239/spurious
+
+on post-fs-data
+    mkdir /data/misc/wifi 0770 wifi system
+    mkdir /data/misc/wifi/sockets 0770 wifi system
+    mkdir /data/misc/dhcp 0770 dhcp dhcp
+    chown dhcp dhcp /data/misc/dhcp
+    mkdir /data/system 0771 system system
+    mkdir /data/system/wpa_supplicant 0770 wifi system
+    # mediatek bluetooth
+    mkdir /data/@btmtk 0770 bluetooth net_bt
+    chown bluetooth net_bt_stack /data/misc/bluetooth
+
+    # pppoe.conf/resolv.conf for read-write
+    mkdir /data/misc/ppp 0777 system system
+
+    # /data/sdcard is used as the SD card
+    #mkdir /data/sdcard 0770 media_rw media_rw
+
+    # make directory for skyworth app
+    chown system system /skyota
+    chmod 0755 /skyota
+    chown system system /skyworth
+    chmod 0755 /skyworth
+    #chmod 0777 /data/local
+    chown system system /data/flash
+    chmod 0777 /data/flash
+    chmod 0777 /data/flash/skydb.db
+    chmod 0755 /skyworth/sky.prop
+    chmod 0777 /data/flash/skydigitalenable
+    # skyworth chmod dalvik-cache
+    chmod 0777 /data/dalvik-cache
+
+on boot
+    # create the coredump file
+    write /proc/sys/kernel/core_pattern /var/coredump.%p.gz
+    # enable KSM
+    # write /sys/kernel/mm/ksm/pages_to_scan 100
+    # write /sys/kernel/mm/ksm/sleep_millisecs 500
+    # write /sys/kernel/mm/ksm/run 1
+
+# after launcher is displayed, trigger usb and other related drivers initialization
+
+on property:service.bootanim.exit=1
+    start tvservice_add
+
+on property:init.svc.bootanim=stopped
+    # insert usb driver
+    insmod /system/lib/modules/usb-storage.ko
+    insmod /system/lib/modules/ehci-hcd.ko
+
+    chmod  0777 /system/bin/skyworth_sh.sh
+    chmod  0777  /skyworth/getlog.sh
+    chmod 0777 /system/bin/skysudo
+    chmod 777 /tvdatabase/Database/factorysetup.db-journal
+    chmod 777 /tvdatabase/Database/factorysetup.db
+
+    # insert bluetooth driver
+    insmod /system/lib/modules/uhid.ko
+    insmod /system/lib/modules/bluetooth.ko
+    insmod /system/lib/modules/l2cap.ko
+    insmod /system/lib/modules/hidp.ko
+    insmod /system/lib/modules/rfcomm.ko
+    insmod /system/lib/modules/bnep.ko
+    setprop mstar.usb.init 1
+    # start skyworth services
+    start skyworth-sh
+    start virtualkeypad
+
+on property:mstar.ginga=1
+
+on property:persist.service.adb.enable=1
+    start adbd
+
+on property:persist.service.adb.enable=0
+    stop adbd
+
+on property:third.get.ir=1
+    start disable_tvosIR
+
+# create /dev/shm for ginga
+    mkdir /dev/shm
+    mount -t tmpfs -o size=4M tmpfs /dev/shm
+    mkdir /ginga 0775 system system
+    mount tmpfs tmpfs /ginga mode=0775,gid=1000
+
+# service for sd card access
+#disable virtual sdcard
+#service fuse_sdcard0 /system/bin/sdcard -u 1023 -g 1023 -d /data/sdcard /mnt/shell/emulated
+#   class main
+
+# service for common wifi
+service loadwifi /system/bin/wifi_load_driver
+    class main
+    disabled
+    oneshot
+service unloadwifi /system/bin/wifi_unload_driver
+    class main
+    disabled
+    oneshot
+service loadapwifi /system/bin/wifi_load_apdriver
+    class main
+    disabled
+    oneshot
+service unloadapwifi /system/bin/wifi_unload_apdriver
+    class main
+    disabled
+    oneshot
+service startSuppl /system/bin/startSupplicant
+    class main
+    disabled
+    oneshot
+
+# service for atheros widi
+service atheros_widi /system/bin/ath9375_supplicant -Dnl80211 -iwlan0 -c/system/etc/wifi/wps_sta_widi.conf -N -Dnl80211 -ip2p0 -c/system/etc/wifi/p2pdev.conf -B
+    class main
+    disabled
+    oneshot
+
+# service for realtek widi
+service widi_supplicant /system/bin/rel_supplicant -Dnl80211 -iwlan0 -c /data/misc/wifi/wpa_supplicant.conf
+    class main
+    disabled
+    oneshot
+
+# services for intel widi
+service loadwidi /system/bin/widi_load_driver
+    class main
+    disabled
+    oneshot
+service unloadwidi /system/bin/widi_unload_driver
+    class main
+    disabled
+    oneshot
+service dhcpcd_release /system/bin/dhcp_release
+    class main
+    disabled
+    oneshot
+service dhcpcd_ra0 /system/bin/dhcpcd -ABKL
+    class main
+    disabled
+    oneshot
+service dhcpcd_p2p0 /system/bin/dhcpcd -ABKL
+    class main
+    disabled
+    oneshot
+service dhcpcd_wlan0 /system/bin/dhcpcd -ABKL
+    class main
+    disabled
+    oneshot
+service dhcpcd_bnep0 /system/bin/dhcpcd -ABKL
+    class main
+    disabled
+    oneshot
+service dhcpcd_p2p /system/bin/dhcpcd -ABKL
+    class main
+    disabled
+    oneshot
+service dhcpcd_eth0 /system/bin/dhcpcd -dABKL eth0
+    class main
+    group system dhcp
+    disabled
+    oneshot
+service iprenew_wlan0 /system/bin/dhcpcd -n
+    class main
+    disabled
+    oneshot
+service iprenew_p2p /system/bin/dhcpcd -n
+    class main
+    disabled
+    oneshot
+service iprenew_bnep0 /system/bin/dhcpcd -n
+    class main
+    disabled
+    oneshot
+
+# service for miracast
+service get_offer_ip /system/bin/GetdnsmasqIp
+    class main
+    disabled
+    oneshot
+service set_rx_buf /system/bin/Setrxbuffer
+    class main
+    disabled
+    oneshot
+
+# service for logcat with kernel message
+service logcat /system/bin/logcat -b system -b events -b main -K -n 10 -v threadtime -f /data/log/logcat.log -r 1000
+    class main
+    user log
+    group log
+    disabled
+
+# service for tv
+service tvservice /system/bin/logwrapper -e /applications/bin/tvos
+    setenv LD_LIBRARY_PATH /applications/bin:/mslib:/mslib/utopia:/config:/mslib/ginga/jvm/lib
+    class main
+    oneshot
+
+# to disable tvos ir
+service disable_tvosIR /system/bin/disable_tvosIR
+    class main
+    disabled
+    oneshot	
+
+# services for pppoe
+service pppoe-setup /system/bin/pppoe-setup
+    class main
+    disabled
+    oneshot
+service pppoe-start /system/bin/pppoe-start
+    class main
+    disabled
+    oneshot
+service pppoe-status /system/bin/pppoe-status
+    class main
+    disabled
+    oneshot
+service pppoe-stop /system/bin/pppoe-stop
+    class main
+    disabled
+    oneshot
+
+# service for virtual keypad
+#service virtualkeypad /system/bin/virtualkeypad
+#    class main
+#    user system
+#    group system
+#    oneshot
+# service for virtual keypad
+service virtualkeypad /system/bin/sky_virtualkeypad
+    class main
+    oneshot
+    disabled
+
+# services for livecap
+service livecap /system/bin/livecap
+    class main
+    oneshot
+
+# service for browser
+#service browserserver /system/bin/browserserver
+#    class main
+#    user system
+#    group input
+#    oneshot
+
+# service for eth0 multicast
+service multicast /system/bin/busybox ifconfig eth0 allmulti
+    class main
+    oneshot
+
+# service for resourcemanager
+service resourcemanager /system/bin/resourcemanager
+    class core
+    user system
+    group system
+
+# service for DVFS
+service dvfsscaling /system/bin/dvfs_scaling.sh
+    user root
+    group system
+    disabled
+    oneshot
+
+# service for bluetooth
+service loadbt /system/bin/loadbt
+    class main
+    disabled
+    oneshot
+service unloadbt /system/bin/unloadbt
+    class main
+    disabled
+    oneshot
+# broadcom kill bluetooth service
+service kbtapk /system/bin/sh system/bin/kill_btapk.sh
+    user root
+    group system bluetooth
+    disabled
+    oneshot
+# mediatek blueangel deamon
+#service mtkbt /system/bin/mtkbt
+#    class main
+#    socket bt.int.adp dgram 660 bluetooth net_bt
+#    socket bt.a2dp.stream dgram 660 bluetooth net_bt
+#    user bluetooth
+#    group system net_bt bluetooth net_bt_admin inet net_admin net_raw vpn net_bt_stack sdcard_r
+#    oneshot
+
+# service for tee
+service tee /applications/secure_daemon /config/mmap.ini
+    class main
+    oneshot
+
+# service for benchamrk hacking
+service benchmarkhacking /system/bin/benchmark_hacking
+    user root
+    group system
+    disabled
+    oneshot
+
+# skyworth services
+service skyworth-sh /system/bin/sh /system/bin/skyworth_sh.sh
+    class main
+    oneshot
+    disabled
+    oneshot
+on property:dev.bootcomplete=1
+    start boottime
+    stop bootanim
+
+# unmute tv after bootanim stop
+service tvservice_add /system/bin/tvosAddition
+    class main
+    user system
+    group system
+    disabled
+    oneshot
+
+service boottime /system/bin/boottime.sh
+    class sky
+    user system
+    group system
+    oneshot
+
+service coocaa_guard system/vendor/bin/coocaa_guard
+    class main
+    user root
+    group root
+
+# drop cache for 338
+service drop_cache system/bin/sh /system/bin/drop_cache.sh
+    class main
+    oneshot
+    disabled
+
+service getlogservice /system/bin/logcat -v time -f /data/log.txt
+    class main
+    disabled
+    oneshot
+
+service getloginfo /system/bin/sh /skyworth/getlog.sh
+    class main
+    user system
+    group system
+    oneshot
+
+service setIRheader /system/bin/sky_setIRheader
+    class main
+    oneshot
+
+# service for tianlai K ge
+service smobsd /system/bin/smobsd
+    class main
+    oneshot
+
+service watch_process /system/bin/sh /system/bin/kill_back_process.sh
+    class main
+    oneshot
